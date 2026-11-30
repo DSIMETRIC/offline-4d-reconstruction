@@ -173,6 +173,30 @@ The synthetic batch benchmark reports wall time and freshly processed frames per
 
 Run 46474027163 confirmed the GTSAM test job, CPU tests and integrated geometric pipeline. The semantic CLI correctly quarantined its noisy fixture: accepted fraction 0.329 was below the 0.50 gate. A deterministic positive fixture and separate noisy fixture option were added without lowering acceptance thresholds; the revised CI checks both paths. No real-data or GPU validation is implied.
 
+## Phase 8 — Multi-sensor fusion reference
+
+```bash
+pip install -r requirements-gtsam.txt
+python run_fusion.py --out outputs/fusion
+```
+
+```mermaid
+flowchart TD
+    A[Matched 3D radar and LiDAR targets] --> B[Extrinsic calibration and rank check]
+    C[Shared motion signals] --> D[Clock offset estimation]
+    E[LiDAR relative poses] --> G[Joint GTSAM pose and velocity graph]
+    F[IMU nominal preintegrated deltas] --> G
+    H[Static radar Doppler and lever arm] --> G
+    I[GNSS positions] --> G
+    J[Known visual landmarks] --> G
+    G --> K[Refined poses and velocities]
+    G --> L[Local pose covariance]
+```
+
+Implemented sensor models: radar line-of-sight velocity with rotational lever arm, robust radar velocity fit, matched 3D target extrinsics, scalar motion clock offset, LiDAR deskew with interpolated poses, pinhole projection and nominal fixed-bias IMU integration. The joint graph combines relative LiDAR pose constraints, nominal IMU residuals, static radar Doppler, GNSS position priors and known-landmark visual reprojection. GTSAM custom factors use numerical Jacobians.
+
+The fixture uses exact synthetic constraints and known associations. Calibration and deskew are separately tested utilities, not automatically estimated inside the joint graph. No raw radar ingestion, moving-return classification, unknown-landmark bundle adjustment, IMU bias estimation or preintegration covariance propagation is included. Two-dimensional radar requires a separate target measurement model; the matched-target calibration assumes 3D radar coordinates. Covariance is local, rotation-first GTSAM tangent covariance under assumed noise, not calibrated ground truth. Real data and full end-to-end sensor synchronization remain unvalidated.
+
 ## System architecture
 
 ```mermaid
@@ -287,12 +311,13 @@ Use synthetic fixtures for deterministic unit and regression testing, then evalu
 |---|---|---|
 | 0 | Architecture, contracts and synthetic baseline | Implemented synthetic baseline |
 | 1 | Reproducible ICP, voxel fusion and trajectory metrics | Implemented |
-| 2 | Dataset ingestion, calibration and realistic LiDAR odometry | Synthetic reference implemented; real adapter pending |
-| 3 | Batch factor graph, loop closure and uncertainty | SciPy reference implemented; GTSAM and calibration pending |
+| 2 | Dataset ingestion, calibration and realistic LiDAR odometry | KITTI adapter implemented; real evaluation pending |
+| 3 | Batch factor graph, loop closure and uncertainty | SciPy and GTSAM reference; real uncertainty calibration pending |
 | 4 | Dynamic instance association and object-centric geometry | Reference clustering and tracking implemented; full geometry pending |
 | 5 | TSDF and optional Gaussian Splatting | Experimental reference code; validation pending |
 | 6 | Semantic enrichment, quality gates and dataset export | Synthetic reference implementation; real validation pending |
-| 7 | Distributed jobs, profiling and real-world benchmarks | Local/Ray batch reference and dashboard; validation pending |
+| 7 | Distributed jobs, profiling and real-world benchmarks | Local/Ray batch reference and dashboard; local CI passed; cluster validation pending |
+| 8 | Radar, LiDAR, IMU, camera and GNSS fusion | Synthetic joint graph and calibration utilities; validation pending |
 
 ## Engineering principles
 
