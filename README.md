@@ -1,2 +1,162 @@
-# offline-4d-reconstruction
-Scalable offline 4D scene reconstruction and ground-truth generation framework for autonomous driving, targeting multi-sensor fusion, SLAM, ego-motion estimation, dynamic scene reconstruction, Gaussian Splatting, and uncertainty-aware geometric validation.
+# Offline 4D Scene Reconstruction & Ground Truth Pipeline
+
+**DSIMETRIC | Geometry, Motion, and Uncertainty for Autonomous Driving**
+
+A research framework for offline reconstruction of dynamic road scenes from heterogeneous sensor observations. The project targets metric 3D geometry, accurate ego trajectories, time-dependent actor representations and quality-assessed ground truth for training, simulation and validation.
+
+> Status: research prototype. This README describes the target architecture. Production-scale processing, real-sensor validation and neural reconstruction are roadmap items, not demonstrated capabilities.
+
+## Introduction
+
+Autonomous driving systems need reliable geometric supervision beyond individual sensor frames. Offline processing can exploit past and future observations, jointly refine sensor poses, separate moving objects from static structures and quantify reconstruction quality without the latency constraints of onboard inference.
+
+We treat reconstruction as an inverse problem: estimate the latent scene, sensor trajectory and dynamic object states from noisy, incomplete and asynchronous measurements.
+
+## Objectives
+
+- Recover metrically consistent ego-motion and static scene geometry.
+- Reconstruct dynamic actors in space and time.
+- Combine camera, LiDAR, IMU and GNSS observations through calibrated sensor models.
+- Generate versioned depth, occupancy, trajectories and semantic geometry.
+- Report uncertainty, coverage, provenance and failure conditions.
+- Support reproducible offline evaluation and scalable processing.
+
+## System architecture
+
+```mermaid
+flowchart TD
+    C[Multi-camera images] --> I[Ingestion and time alignment]
+    L[LiDAR scans] --> I
+    N[IMU and GNSS] --> I
+    I --> K[Calibration and coordinate frames]
+    K --> V[Visual and LiDAR odometry]
+    K --> P[IMU preintegration and GNSS priors]
+    V --> F[Offline factor graph optimization]
+    P --> F
+    F --> D[Static and dynamic decomposition]
+    K --> D
+    D --> S[Static geometry fusion]
+    D --> T[Dynamic actor tracking]
+    S --> R[Optional neural scene representation]
+    T --> R
+    S --> Q[Quality and uncertainty assessment]
+    T --> Q
+    R --> Q
+    Q --> G[Versioned ground truth artifacts]
+    G --> M[Training and validation]
+    G --> X[Simulation and visualization]
+```
+
+## Reconstruction layers
+
+| Layer | Responsibility | Candidate technologies |
+|---|---|---|
+| Ingestion | Decode, timestamp, validate and normalize observations | ROS 2, MCAP, dataset adapters |
+| Calibration | Intrinsics, extrinsics, time offsets and frame conventions | OpenCV, Ceres |
+| State estimation | Offline ego-pose refinement and loop closure | GTSAM, SE(3), robust factor graphs |
+| Registration | Scan deskewing, correspondence and alignment | ICP, GICP, Open3D |
+| Static geometry | Point clouds, surfaces, occupancy and visibility | Voxel fusion, TSDF |
+| Dynamic geometry | Association, object poses, trajectories and time-varying shape | Segmentation, tracking, object-centric reconstruction |
+| Neural rendering | Appearance modeling and novel-view synthesis | 3D Gaussian Splatting, radiance fields |
+| Quality | Geometric residuals, confidence and failure detection | Reference metrics, covariance, coverage |
+| Export | Versioned datasets and provenance | PLY, NPZ, JSON; future dataset schemas |
+
+## Offline optimization
+
+A batch estimator jointly optimizes trajectory states and available calibration or map variables using robust residuals. Factors may include visual reprojection, relative LiDAR pose, IMU preintegration, GNSS and loop closure.
+
+```mermaid
+flowchart LR
+    X0((Pose 0)) --- I01[IMU factor] --- X1((Pose 1))
+    X1 --- I12[IMU factor] --- X2((Pose 2))
+    X0 --- L01[LiDAR factor] --- X1
+    X1 --- L12[LiDAR factor] --- X2
+    X0 --- G0[GNSS prior]
+    X2 --- G2[GNSS prior]
+    X0 --- V[Visual landmark] --- X2
+    X0 --- LC[Loop closure if observed] --- X2
+```
+
+The graph is illustrative. Gauge freedom, observability, robust losses and sensor covariance must be addressed before interpreting estimated uncertainty.
+
+## Dynamic scene representation
+
+```mermaid
+flowchart TD
+    O[Aligned observations] --> A[Motion and semantic association]
+    A --> B[Static background]
+    A --> C[Dynamic instances]
+    B --> D[World-frame geometry]
+    C --> E[Object-frame geometry]
+    C --> F[Time-indexed object poses]
+    E --> H[Dynamic scene at time t]
+    F --> H
+    D --> J[4D scene representation]
+    H --> J
+    J --> K[Depth, occupancy, tracks and rendering]
+```
+
+Static geometry is represented in a stable world frame. Dynamic objects require persistent identities, object-local geometry and trajectories. Occluded and unobserved regions must remain distinguishable from measured free space. Neural rendering is complementary to metric geometry, not a substitute for geometric validation.
+
+## Ground truth and quality gates
+
+| Metric | Purpose |
+|---|---|
+| ATE / RPE | Absolute and relative trajectory error against independent reference |
+| Rotation error | Orientation accuracy |
+| Point-to-plane RMSE | Registration consistency |
+| Chamfer distance | Bidirectional geometric discrepancy |
+| Accuracy / completeness | Surface precision and coverage at declared thresholds |
+| Dynamic trajectory error | Actor position and motion accuracy |
+| Temporal consistency | Ghosting, identity switches and geometry stability |
+| Uncertainty calibration | Agreement between confidence and observed errors |
+| Throughput / peak memory | Offline scalability and resource consumption |
+
+Ground truth is a quality-assessed estimate, not an assertion of perfect truth. Each exported artifact should carry source identifiers, timestamps, coordinate frames, calibration and algorithm versions, quality flags and evaluation metadata. Reference data must be independent of estimation wherever possible.
+
+## Reproducible evaluation strategy
+
+```mermaid
+flowchart LR
+    A[Authorized dataset] --> B[Immutable input manifest]
+    B --> C[Versioned reconstruction job]
+    C --> D[Artifacts and diagnostics]
+    D --> E[Independent reference evaluation]
+    E --> F{Quality gates}
+    F -->|Pass| G[Approved dataset version]
+    F -->|Fail| H[Quarantine and investigate]
+```
+
+Use synthetic fixtures for deterministic unit and regression testing, then evaluate on independently referenced real sequences with occlusions, partial overlap, calibration drift, moving objects and degraded sensors. Separate training and evaluation sequences geographically and temporally where applicable.
+
+## Development roadmap
+
+| Phase | Deliverable | Status |
+|---|---|---|
+| 0 | Architecture, contracts and synthetic baseline | Initial development |
+| 1 | Reproducible ICP, voxel fusion and trajectory metrics | Planned repository integration |
+| 2 | Dataset ingestion, calibration and realistic LiDAR odometry | Planned |
+| 3 | Batch factor graph, loop closure and uncertainty | Planned |
+| 4 | Dynamic instance association and object-centric geometry | Planned |
+| 5 | TSDF and optional Gaussian Splatting | Planned |
+| 6 | Semantic enrichment, quality gates and dataset export | Planned |
+| 7 | Distributed jobs, profiling and real-world benchmarks | Planned |
+
+## Engineering principles
+
+- Metric correctness before photorealism.
+- Explicit coordinate frames, timestamps and units.
+- Modular sensor and reconstruction interfaces.
+- Deterministic fixtures, regression tests and measurable acceptance criteria.
+- No silent acceptance of invalid or poorly observed geometry.
+- Dataset licensing, privacy and provenance by design.
+
+## Scope and limitations
+
+The project is an independent research effort. It is not a safety-certified system, an onboard driving stack, or a claim of affiliation with any autonomous driving company. Only authorized datasets and independently shareable code should be included. No third-party customer source code, sensor logs or proprietary model weights are required by the architecture.
+
+## License
+
+Public visibility does not itself grant an open-source license. See the repository license file if one is added.
+
+**DSIMETRIC — Research and Engineering**
