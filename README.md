@@ -45,7 +45,32 @@ The baseline generates noisy synthetic point observations, estimates rigid poses
 
 See [example metrics](examples/metrics.json), [architecture](docs/architecture.md) and [tests](tests/test_reconstruct.py).
 
-**Limitations:** full scene visibility, oracle static/dynamic labels and truth-perturbed translation priors. The first frame anchors the world frame. Translation increment error is not full SE(3) RPE; the Chamfer metric uses unsquared distances. These numbers characterize a controlled synthetic fixture only, not real-world reconstruction accuracy. No factor graph, real sensor ingestion, neural rendering or calibrated uncertainty is implemented yet.
+**Limitations:** full scene visibility, oracle static/dynamic labels and truth-perturbed translation priors. The first frame anchors the world frame. Translation increment error is not full SE(3) RPE; the Chamfer metric uses unsquared distances. These numbers characterize a controlled synthetic fixture only, not real-world reconstruction accuracy. This legacy baseline is retained for comparison. The extended synthetic pipeline below adds a small batch pose graph. Real sensor validation, neural rendering and calibrated uncertainty remain pending.
+
+## Phases 2–4 — extended research prototype
+
+```bash
+python run_offline.py --out outputs/phases234
+python -m pytest -q
+```
+
+The extended pipeline uses matched-target extrinsic calibration, validated NPZ ingestion, trimmed incremental ICP, geometric loop candidates, robust SciPy batch pose-graph optimization and background-residual clustering with gated Hungarian association. It exports refined poses, static observations, time-indexed object-local point samples and diagnostics.
+
+```mermaid
+flowchart TD
+    A[Synthetic scans and calibration target] --> B[Calibrated body-frame observations]
+    B --> C[Incremental trimmed ICP]
+    C --> D[Geometrically checked loop candidates]
+    D --> E[Robust batch pose graph]
+    E --> F[Aligned observations]
+    F --> G[Static reference residuals]
+    G --> H[Euclidean clustering]
+    H --> I[Gated temporal association]
+    I --> J[Tracks and centered point samples]
+    E --> K[Pose and registration diagnostics]
+```
+
+Limitations: the fixture supplies static-only scans for odometry and a separately generated background map. Motion proposals detect geometric novelty, not motion itself. Object samples are centroid-centered, not full rigid object pose or dense 4D shape estimates. The graph uses translation and SO(3) residuals with assumed noise and local approximate covariance, not calibrated uncertainty. GTSAM, IMU preintegration, GNSS fusion, real LiDAR adapters and production-scale validation remain pending.
 
 ## System architecture
 
@@ -161,9 +186,9 @@ Use synthetic fixtures for deterministic unit and regression testing, then evalu
 |---|---|---|
 | 0 | Architecture, contracts and synthetic baseline | Implemented synthetic baseline |
 | 1 | Reproducible ICP, voxel fusion and trajectory metrics | Implemented |
-| 2 | Dataset ingestion, calibration and realistic LiDAR odometry | Planned |
-| 3 | Batch factor graph, loop closure and uncertainty | Planned |
-| 4 | Dynamic instance association and object-centric geometry | Planned |
+| 2 | Dataset ingestion, calibration and realistic LiDAR odometry | Synthetic reference implemented; real adapter pending |
+| 3 | Batch factor graph, loop closure and uncertainty | SciPy reference implemented; GTSAM and calibration pending |
+| 4 | Dynamic instance association and object-centric geometry | Reference clustering and tracking implemented; full geometry pending |
 | 5 | TSDF and optional Gaussian Splatting | Planned |
 | 6 | Semantic enrichment, quality gates and dataset export | Planned |
 | 7 | Distributed jobs, profiling and real-world benchmarks | Planned |
