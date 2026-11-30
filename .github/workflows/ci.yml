@@ -15,3 +15,12 @@ jobs:
       - run: python reconstruct.py --out outputs
 
       - run: python run_offline.py --out outputs/phases234
+  gtsam:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements-gtsam.txt
+      - run: python -m pytest -q
