@@ -21,6 +21,32 @@ We treat reconstruction as an inverse problem: estimate the latent scene, sensor
 - Report uncertainty, coverage, provenance and failure conditions.
 - Support reproducible offline evaluation and scalable processing.
 
+## Quick start — executable synthetic baseline
+
+```bash
+git clone https://github.com/DSIMETRIC/offline-4d-reconstruction.git
+cd offline-4d-reconstruction
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python reconstruct.py --out outputs
+python -m pytest -q
+```
+
+The baseline generates noisy synthetic point observations, estimates rigid poses by point-to-point ICP against the first scan, fuses static observations by voxel averaging, and estimates a moving actor's time-indexed centroid. Outputs are `static.ply`, `scene.npz` and `metrics.json`.
+
+| Metric | Example, seed 7 / 12 frames |
+|---|---:|
+| Translation ATE RMSE | 0.41 mm |
+| World-frame translation increment RMSE | 0.51 mm |
+| Symmetric mean nearest-neighbor distance | 9.32 mm |
+| Completeness at 0.1 m | 100% |
+| Actor centroid RMSE | 2.12 mm |
+
+See [example metrics](examples/metrics.json), [architecture](docs/architecture.md) and [tests](tests/test_reconstruct.py).
+
+**Limitations:** full scene visibility, oracle static/dynamic labels and truth-perturbed translation priors. The first frame anchors the world frame. Translation increment error is not full SE(3) RPE; the Chamfer metric uses unsquared distances. These numbers characterize a controlled synthetic fixture only, not real-world reconstruction accuracy. No factor graph, real sensor ingestion, neural rendering or calibrated uncertainty is implemented yet.
+
 ## System architecture
 
 ```mermaid
@@ -133,8 +159,8 @@ Use synthetic fixtures for deterministic unit and regression testing, then evalu
 
 | Phase | Deliverable | Status |
 |---|---|---|
-| 0 | Architecture, contracts and synthetic baseline | Initial development |
-| 1 | Reproducible ICP, voxel fusion and trajectory metrics | Planned repository integration |
+| 0 | Architecture, contracts and synthetic baseline | Implemented synthetic baseline |
+| 1 | Reproducible ICP, voxel fusion and trajectory metrics | Implemented |
 | 2 | Dataset ingestion, calibration and realistic LiDAR odometry | Planned |
 | 3 | Batch factor graph, loop closure and uncertainty | Planned |
 | 4 | Dynamic instance association and object-centric geometry | Planned |
