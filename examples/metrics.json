@@ -1,0 +1,10 @@
+{
+  "ate_translation_rmse_m": 0.00041315481640153047,
+  "rpe_translation_rmse_m": 0.0005147599592568183,
+  "chamfer_mean_symmetric_m": 0.009318491057196454,
+  "completeness_at_0_1m": 1,
+  "actor_centroid_rmse_m": 0.0021215595647935005,
+  "frames": 12,
+  "seed": 7,
+  "oracle_dynamic_labels": true
+}
