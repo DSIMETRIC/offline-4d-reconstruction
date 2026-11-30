@@ -15,6 +15,7 @@ jobs:
       - run: python reconstruct.py --out outputs
 
       - run: python run_offline.py --out outputs/phases234
+      - run: python run_semantic.py --synthetic --out outputs/semantic
   gtsam:
     runs-on: ubuntu-latest
     steps:
