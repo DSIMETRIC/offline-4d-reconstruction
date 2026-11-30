@@ -70,7 +70,49 @@ flowchart TD
     E --> K[Pose and registration diagnostics]
 ```
 
-Limitations: the fixture supplies static-only scans for odometry and a separately generated background map. Motion proposals detect geometric novelty, not motion itself. Object samples are centroid-centered, not full rigid object pose or dense 4D shape estimates. The graph uses translation and SO(3) residuals with assumed noise and local approximate covariance, not calibrated uncertainty. GTSAM, IMU preintegration, GNSS fusion, real LiDAR adapters and production-scale validation remain pending.
+Limitations: the fixture supplies static-only scans for odometry and a separately generated background map. Motion proposals detect geometric novelty, not motion itself. Object samples are centroid-centered, not full rigid object pose or dense 4D shape estimates. The graph uses translation and SO(3) residuals with assumed noise and local approximate covariance, not calibrated uncertainty. An optional GTSAM backend and a KITTI file adapter are now available (see below). IMU preintegration, real-data validation and production-scale validation remain pending.
+
+## GTSAM, KITTI and dense reconstruction
+
+The next experimental layer adds an optional GTSAM Pose3 backend, a local KITTI odometry adapter, bounded CPU projective TSDF fusion and a CUDA gsplat training baseline.
+
+```mermaid
+flowchart TD
+    A[Authorized KITTI scans] --> B[ICP and loop candidates]
+    B --> C[GTSAM Pose3 graph]
+    C --> D[Refined LiDAR map and trajectory]
+    E[Calibrated depth and RGB views] --> F[Projective TSDF]
+    F --> G[Surface samples]
+    G --> H[Optional gsplat optimization]
+    E --> H
+    H --> I[Static Gaussian parameters]
+    D --> J[Independent geometric evaluation]
+    G --> J
+    I --> K[Future held-out rendering evaluation]
+```
+
+### Local KITTI odometry
+
+Obtain the dataset from the [official KITTI odometry site](https://www.cvlibs.net/datasets/kitti/eval_odometry.php) and verify that your intended use complies with its terms. No dataset files are bundled or automatically downloaded.
+
+```bash
+pip install -r requirements-gtsam.txt
+python run_kitti.py --root /path/to/dataset --sequence 00 --limit 30 --backend gtsam
+```
+
+Expected layout: `sequences/00/velodyne/*.bin`, `sequences/00/times.txt`, `sequences/00/calib.txt`, and optionally `poses/00.txt`. Reference poses are converted from camera to LiDAR coordinates and used only for evaluation. This is a local experiment, not the official KITTI benchmark. Dynamic returns, lack of deskewing, and ICP convergence remain limitations.
+
+### Dense reconstruction
+
+```bash
+python run_dense.py --input views.npz --origin -2 -2 0 --shape 80 80 80 --voxel 0.05
+```
+
+The NPZ contract contains metric optical-axis `depth` (N,H,W), `intrinsics` (N,3,3), and `world_camera` (N,4,4). The optional `rgb` array (N,H,W,3) contains normalized colors. Unknown TSDF cells have zero weight; the exported points are near-zero voxel samples, not a meshed surface. KITTI LiDAR scans do not automatically supply this RGB-D contract.
+
+For experimental static Gaussian training, install a compatible CUDA PyTorch build and `requirements-neural.txt`, then append `--neural --steps 100`. The current fixed-count Gaussian model optimizes RGB L1 on training views; no densification, dynamic Gaussians, held-out view metrics or geometric equivalence to TSDF are claimed.
+
+The new modules and tests have been committed; actual KITTI, GTSAM and GPU execution results must be recorded before claiming validated performance.
 
 ## System architecture
 
@@ -189,7 +231,7 @@ Use synthetic fixtures for deterministic unit and regression testing, then evalu
 | 2 | Dataset ingestion, calibration and realistic LiDAR odometry | Synthetic reference implemented; real adapter pending |
 | 3 | Batch factor graph, loop closure and uncertainty | SciPy reference implemented; GTSAM and calibration pending |
 | 4 | Dynamic instance association and object-centric geometry | Reference clustering and tracking implemented; full geometry pending |
-| 5 | TSDF and optional Gaussian Splatting | Planned |
+| 5 | TSDF and optional Gaussian Splatting | Experimental reference code; validation pending |
 | 6 | Semantic enrichment, quality gates and dataset export | Planned |
 | 7 | Distributed jobs, profiling and real-world benchmarks | Planned |
 
