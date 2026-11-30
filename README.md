@@ -114,6 +114,36 @@ For experimental static Gaussian training, install a compatible CUDA PyTorch bui
 
 The new modules and tests have been committed; actual KITTI, GTSAM and GPU execution results must be recorded before claiming validated performance.
 
+## Phase 6 — Semantic ground truth, uncertainty and quality gates
+
+```bash
+python run_semantic.py --synthetic --out outputs/semantic
+python -m pytest -q
+```
+
+```mermaid
+flowchart TD
+    A[Calibrated depth and semantic masks] --> B[Metric backprojection]
+    P[Pose and measurement covariance] --> B
+    B --> C[Per-view voxel evidence]
+    C --> D[Semantic agreement and positional uncertainty proxy]
+    D --> E[Per-voxel acceptance]
+    E --> F[Independent reference metrics]
+    F --> G{Dataset quality gates}
+    G -->|Pass| H[Accepted research dataset]
+    G -->|Fail or missing evidence| I[Quarantine]
+    H --> J[Hashed provenance manifest]
+    I --> J
+```
+
+The generic input contract extends the calibrated RGB-D NPZ format with integer `labels` of shape (N,H,W), optional `pose_cov` of shape (N,6,6), and independent `reference_points` and `reference_labels`. Use -1 for unknown labels. Pose covariance uses a left world-frame perturbation ordered translation then rotation; GTSAM local rotation-first marginal covariance must be transformed before use. The module does not automatically consume a GTSAM covariance diagonal.
+
+Run external data with `python run_semantic.py --input views.npz --rights "your authorized usage basis" --out outputs/semantic`. Outputs are semantic_map.npz (including per-voxel acceptance mask), quality.json and manifest.json. The CLI exits with code 2 on quarantine; artifacts remain available for diagnosis.
+
+Multi-view voting limits each frame to one total vote per voxel. Agreement and entropy are evidence statistics, not calibrated class probabilities. Positional uncertainty is a first-order propagation under assumed independent pixel/depth noise and supplied pose covariance; the maximum per-observation standard deviation is retained as a proxy, not a fused-map posterior. The independent reference evaluation reports distance-based precision/completeness, symmetric mean nearest-neighbor distance and reference-sample semantic IoU. Missing reference or missing pose uncertainty fails closed. Empirical chi-square coverage is available for independent matched residuals but is not yet a mandatory dataset gate.
+
+The initial analytic plane fixture is synthetic. The semantic masks and covariance are supplied, not inferred. No private SemanticMap AI code, learned segmentation models, CVAT integration, dynamic semantic reconstruction or real-world calibration is included.
+
 ## System architecture
 
 ```mermaid
@@ -232,7 +262,7 @@ Use synthetic fixtures for deterministic unit and regression testing, then evalu
 | 3 | Batch factor graph, loop closure and uncertainty | SciPy reference implemented; GTSAM and calibration pending |
 | 4 | Dynamic instance association and object-centric geometry | Reference clustering and tracking implemented; full geometry pending |
 | 5 | TSDF and optional Gaussian Splatting | Experimental reference code; validation pending |
-| 6 | Semantic enrichment, quality gates and dataset export | Planned |
+| 6 | Semantic enrichment, quality gates and dataset export | Synthetic reference implementation; real validation pending |
 | 7 | Distributed jobs, profiling and real-world benchmarks | Planned |
 
 ## Engineering principles
