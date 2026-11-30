@@ -35,21 +35,21 @@ def run(input_path,out,rights,classes=3,voxel=.1,min_views=2,min_agreement=.8,ma
     write_json(out/"manifest.json",manifest(input_path,[artifact,report_path],{"frame":"world","units":"m","classes":classes,"voxel_m":voxel,"min_views":min_views,"min_agreement":min_agreement,"max_sigma_proxy_m":max_sigma,"pixel_sigma_px":.5,"depth_sigma_m":.03,"algorithm":"semantic_surface_v1","status":report["status"],"covariance_convention":"left world perturbation, translation then rotation"},rights))
     return report
 
-def synthetic_fixture(path):
+def synthetic_fixture(path, noisy=False):
     # Analytic plane at z=2m; two independent simulated views with same pose.
     h=w=40;K=np.array([[40.,0,19.5],[0,40.,19.5],[0,0,1.]])
     v,u=np.mgrid[:h,:w];labels=(u>=20).astype(int)
     # Independent reference grid samples the analytic surface, not fused output.
     y,x=np.meshgrid(np.linspace(-.95,.95,20),np.linspace(-.95,.95,20),indexing="ij")
-    ref=np.column_stack([x.ravel(),y.ravel(),np.full(x.size,2.)])
+    ref=np.column_stack([x.ravel(),y.ravel(),np.full(x.size,2. if noisy else 2.02)])
     rng=np.random.default_rng(42)
-    depth=2+rng.normal(0,.002,(2,h,w))
+    depth=2+rng.normal(0,.002,(2,h,w)) if noisy else np.full((2,h,w),2.02)
     np.savez(path,depth=depth,labels=np.stack([labels,labels]),intrinsics=np.stack([K,K]),world_camera=np.stack([np.eye(4)]*2),pose_cov=np.stack([np.eye(6)*1e-6]*2),reference_points=ref,reference_labels=(ref[:,0]>=0).astype(int))
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("--input");p.add_argument("--synthetic",action="store_true");p.add_argument("--out",default="outputs/semantic");p.add_argument("--rights");a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--input");p.add_argument("--synthetic",action="store_true");p.add_argument("--noisy-fixture",action="store_true");p.add_argument("--out",default="outputs/semantic");p.add_argument("--rights");a=p.parse_args()
     if a.synthetic:
-        Path(a.out).mkdir(parents=True,exist_ok=True);a.input=str(Path(a.out)/"fixture.npz");synthetic_fixture(a.input);a.rights="Generated synthetic fixture"
+        Path(a.out).mkdir(parents=True,exist_ok=True);a.input=str(Path(a.out)/"fixture.npz");synthetic_fixture(a.input,noisy=a.noisy_fixture);a.rights="Generated synthetic fixture"
     elif not a.input or not a.rights: p.error("Supply --input and --rights, or --synthetic")
     result=run(a.input,a.out,a.rights)
     print(result)
