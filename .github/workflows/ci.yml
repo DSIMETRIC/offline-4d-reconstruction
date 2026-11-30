@@ -13,3 +13,5 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
       - run: python reconstruct.py --out outputs
+
+      - run: python run_offline.py --out outputs/phases234
