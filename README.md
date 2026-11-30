@@ -144,6 +144,35 @@ Multi-view voting limits each frame to one total vote per voxel. Agreement and e
 
 The initial analytic plane fixture is synthetic. The semantic masks and covariance are supplied, not inferred. No private SemanticMap AI code, learned segmentation models, CVAT integration, dynamic semantic reconstruction or real-world calibration is included.
 
+## Phase 7 — Batch execution and artifact dashboard
+
+Independent synthetic sequence shards can be scheduled in local CPU processes or through an optional Ray backend. Each shard is keyed by seed and revision, publishes its artifacts atomically, records SHA-256 checksums, and reuses a completed result only after verifying the files. Retries cover ordinary Python exceptions; cluster/node failure recovery and concurrent coordinators are not supported. Use one coordinator per output root and a shared filesystem for Ray workers.
+
+```mermaid
+flowchart TD
+    A[Seed and revision manifest] --> B[Local process pool or Ray]
+    B --> C[Independent sequence shards]
+    C --> D[Reconstruction and diagnostics]
+    D --> E[Checksummed atomic artifact publication]
+    E --> F[Batch throughput report]
+    E --> G[Local Streamlit dashboard]
+    E --> H[Verified completed-shard reuse]
+```
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python run_batch.py --seeds 8 9 --workers 2
+pip install -r requirements-dashboard.txt
+streamlit run dashboard.py --server.address 127.0.0.1
+```
+
+Optional Ray: install requirements-ray.txt and append --backend ray. A remote cluster requires the same code, dependencies and shared output filesystem on each worker. Docker: build the supplied Dockerfile and mount /outputs; override the revision with an immutable build identifier for cache isolation. Dashboard is for trusted local artifacts only.
+
+The synthetic batch benchmark reports wall time and freshly processed frames per second, not fleet-scale throughput. Ray cluster execution, GPU scheduling, object storage, production observability and fault tolerance remain future work.
+
+### CI audit
+
+Run 46474027163 confirmed the GTSAM test job, CPU tests and integrated geometric pipeline. The semantic CLI correctly quarantined its noisy fixture: accepted fraction 0.329 was below the 0.50 gate. A deterministic positive fixture and separate noisy fixture option were added without lowering acceptance thresholds; the revised CI checks both paths. No real-data or GPU validation is implied.
+
 ## System architecture
 
 ```mermaid
@@ -263,7 +292,7 @@ Use synthetic fixtures for deterministic unit and regression testing, then evalu
 | 4 | Dynamic instance association and object-centric geometry | Reference clustering and tracking implemented; full geometry pending |
 | 5 | TSDF and optional Gaussian Splatting | Experimental reference code; validation pending |
 | 6 | Semantic enrichment, quality gates and dataset export | Synthetic reference implementation; real validation pending |
-| 7 | Distributed jobs, profiling and real-world benchmarks | Planned |
+| 7 | Distributed jobs, profiling and real-world benchmarks | Local/Ray batch reference and dashboard; validation pending |
 
 ## Engineering principles
 
