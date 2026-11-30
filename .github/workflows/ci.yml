@@ -16,6 +16,12 @@ jobs:
 
       - run: python run_offline.py --out outputs/phases234
       - run: python run_semantic.py --synthetic --out outputs/semantic
+      - run: |
+          set +e
+          python run_semantic.py --synthetic --noisy-fixture --out outputs/semantic-noisy
+          code=$?
+          test "$code" -eq 2
+      - run: python run_batch.py --revision $GITHUB_SHA --seeds 8 9 --workers 2
   gtsam:
     runs-on: ubuntu-latest
     steps:
