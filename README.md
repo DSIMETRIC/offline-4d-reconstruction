@@ -197,6 +197,35 @@ Implemented sensor models: radar line-of-sight velocity with rotational lever ar
 
 The fixture uses exact synthetic constraints and known associations. Calibration and deskew are separately tested utilities, not automatically estimated inside the joint graph. No raw radar ingestion, moving-return classification, unknown-landmark bundle adjustment, IMU bias estimation or preintegration covariance propagation is included. Two-dimensional radar requires a separate target measurement model; the matched-target calibration assumes 3D radar coordinates. Covariance is local, rotation-first GTSAM tangent covariance under assumed noise, not calibrated ground truth. Real data and full end-to-end sensor synchronization remain unvalidated.
 
+## Phase 9 — Metric Gaussian Splatting without COLMAP
+
+```mermaid
+flowchart TD
+    A[Optimized body poses from fusion.npz] --> C[Compose calibrated camera poses]
+    B[Camera extrinsics and synchronized indices] --> C
+    D[Training-only static LiDAR map] --> E[Voxel initialization and visibility-aware color]
+    C --> E
+    F[Training RGB views] --> E
+    D --> G[Projected metric depth with z-buffer]
+    E --> H[Differentiable Gaussian rendering]
+    C --> H
+    G --> I[RGB, depth, opacity and anchor losses]
+    H --> I
+    I --> H
+    H --> J[Held-out RGB and depth evaluation]
+    K[Independent evaluation LiDAR] --> J
+```
+
+```bash
+python run_colmap_free.py --input views.npz --fusion outputs/fusion/fusion.npz --out outputs/colmap_free
+# Optional GPU training after installing compatible CUDA PyTorch and requirements-neural.txt:
+python run_colmap_free.py --input views.npz --fusion outputs/fusion/fusion.npz --out outputs/colmap_free --steps 300
+```
+
+The views NPZ contract contains normalized RGB (N,H,W,3), intrinsics (N,3,3), body_camera (C,4,4; camera-to-body), integer body_indices and camera_indices (N,), train_lidar_world and evaluation_lidar_world (M,3 each, in the same metric world frame as fusion poses), and disjoint train_indices and test_indices. Inputs must be synchronized, calibrated and static-filtered by the caller. Camera poses are composed directly from the fusion output; COLMAP is not used. Preparation runs on CPU and exports initial_gaussians.npz and report.json. GPU training optionally exports gaussians.npz and held-out PSNR, RGB MAE, depth MAE and opacity coverage. Training images alone initialize colors; evaluation LiDAR is not used for optimization. Caller must ensure independent source scans and avoid leakage through upstream mapping or pose estimation.
+
+The experimental optimizer has fixed Gaussian count, RGB appearance and fixed camera poses. It uses expected rendered depth, sparse LiDAR supervision, opacity coverage and position regularization. No densification/pruning, spherical harmonics, joint pose refinement or dynamic Gaussian model is implemented. No real-data or CUDA benchmark has been performed. CPU preparation tests cover pose composition, z-buffer and training-only initialization.
+
 ## System architecture
 
 ```mermaid
@@ -317,7 +346,8 @@ Use synthetic fixtures for deterministic unit and regression testing, then evalu
 | 5 | TSDF and optional Gaussian Splatting | Experimental reference code; validation pending |
 | 6 | Semantic enrichment, quality gates and dataset export | Synthetic reference implementation; real validation pending |
 | 7 | Distributed jobs, profiling and real-world benchmarks | Local/Ray batch reference and dashboard; local CI passed; cluster validation pending |
-| 8 | Radar, LiDAR, IMU, camera and GNSS fusion | Synthetic joint graph and calibration utilities; validation pending |
+| 8 | Radar, LiDAR, IMU, camera and GNSS fusion | Synthetic joint graph and calibration utilities; CI passed (46491055880) |
+| 9 | Metric Gaussian Splatting without COLMAP | CPU preparation and experimental GPU optimizer; validation pending |
 
 ## Engineering principles
 
