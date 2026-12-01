@@ -254,6 +254,19 @@ Optional CUDA training: append --views dynamic_views.npz --steps 300 after insta
 
 Exports: static.npz, actor_ID.npz (local model and trajectory), frame_NNNN.npz (world Gaussians with actor IDs), report.json. Use a fresh output directory per experiment. CPU tests cover pose/orientation transformation, interpolation gaps, train-only actor geometry and snapshot generation.
 
+## Phase 11 — Reproducible benchmark protocol
+
+```bash
+python run_benchmark.py --synthetic --out outputs/benchmark
+python run_benchmark.py --input evaluation.npz --dataset "authorized local sequence" --rights "your usage basis" --out outputs/real_benchmark
+```
+
+The evaluator accepts independent metric groups in a pickle-free NPZ: trajectory (poses, reference_poses, timestamps), geometry (points, reference_points), semantics (labels, reference_labels, classes), depth (depth, reference_depth). Each group must be complete. Trajectory evaluation assumes a common metric coordinate frame and matched times; no scale fitting or implicit alignment. Geometry reports symmetric mean nearest-neighbor distance, precision, completeness and F-score at 0.1 m. Semantic IoU requires corresponding samples and already remapped classes, ignoring reference label -1. Depth uses all valid reference pixels, including missing predictions as zero, and reports coverage separately.
+
+Local adapters parse TUM pose files (xyzw), associate timestamps, and decode SemanticKITTI packed semantic and instance IDs. The KITTI odometry runner remains available. These are format adapters, not full dataset-specific perception pipelines. nuScenes, Oxford Radar RobotCar and Waymo adapters, official leaderboard metrics, tracking metrics and GPU profiling remain future work.
+
+Reports include input SHA-256, dataset name, user-declared rights, environment and evaluation-only wall time. The caller must establish independent references and valid frame conventions. The synthetic fixture tests the evaluator, not reconstruction accuracy on real data. No datasets are downloaded or redistributed.
+
 ## System architecture
 
 ```mermaid
@@ -376,7 +389,8 @@ Use synthetic fixtures for deterministic unit and regression testing, then evalu
 | 7 | Distributed jobs, profiling and real-world benchmarks | Local/Ray batch reference and dashboard; local CI passed; cluster validation pending |
 | 8 | Radar, LiDAR, IMU, camera and GNSS fusion | Synthetic joint graph and calibration utilities; CI passed (46491055880) |
 | 9 | Metric Gaussian Splatting without COLMAP | CPU preparation CI passed (46493739248); GPU validation pending |
-| 10 | Object-centric dynamic Gaussian reconstruction | CPU composition and experimental GPU optimizer; validation pending |
+| 10 | Object-centric dynamic Gaussian reconstruction | CPU CI passed (46638391432); GPU validation pending |
+| 11 | Reproducible benchmark protocol | Local metrics and format adapters; real data execution pending |
 
 ## Engineering principles
 
