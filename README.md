@@ -226,6 +226,34 @@ The views NPZ contract contains normalized RGB (N,H,W,3), intrinsics (N,3,3), bo
 
 The experimental optimizer has fixed Gaussian count, RGB appearance and fixed camera poses. It uses expected rendered depth, sparse LiDAR supervision, opacity coverage and position regularization. No densification/pruning, spherical harmonics, joint pose refinement or dynamic Gaussian model is implemented. No real-data or CUDA benchmark has been performed. CPU preparation tests cover pose composition, z-buffer and training-only initialization.
 
+## Phase 10 — Object-centric dynamic 4D Gaussian Splatting
+
+```mermaid
+flowchart TD
+    A[Static LiDAR geometry] --> B[Static world-frame Gaussians]
+    C[Dynamic tracks and local points] --> D[Actor-local Gaussians]
+    C --> E[Time-indexed actor transforms]
+    E --> F[Translation interpolation and rotation SLERP]
+    D --> G[Transform means and orientations]
+    F --> G
+    B --> H[Compose scene at timestamp]
+    G --> H
+    H --> I[Joint differentiable RGB and depth rasterization]
+    I --> J[Optional local Gaussian optimization]
+    H --> K[Per-frame NPZ snapshots and actor IDs]
+```
+
+```bash
+python run_offline.py --out outputs/phases234
+python run_dynamic_gaussians.py --reconstruction outputs/phases234/reconstruction.npz --tracks outputs/phases234/tracks.json --out outputs/dynamic_gaussians
+```
+
+The CPU path uses the existing tracker output. Actor-local geometry is voxel-sampled from centroid-relative points; the legacy tracker does not estimate orientation, so its rotations are identity. The Trajectory class separately accepts supplied full SE(3) poses, interpolates translation and rotation with SLERP, and suppresses extrapolation and gaps beyond a configured threshold. Gaussian orientations use wxyz order. All actors and the static background share one rasterization call, allowing depth-aware occlusion compositing.
+
+Optional CUDA training: append --views dynamic_views.npz --steps 300 after installing compatible CUDA PyTorch and requirements-neural.txt. The views contract is normalized rgb (N,H,W,3), intrinsics (N,3,3), world_camera (N,4,4), depth (N,H,W) with zero unknown, integer frame_indices, train_indices and test_indices. Splits must be disjoint by time frame. Actor geometry is initialized only from training frames; supplied trajectories at evaluation times are conditioning information, not predicted motion. The static map from the legacy pipeline can include held-out observations; supply a training-only static map for independent novel-view evaluation. Fixed-count, fixed-trajectory optimization uses RGB, sparse metric depth, opacity coverage and local position regularization. No motion prediction, learned deformation, actor pose refinement, densification, or real-data validation is claimed. GPU path is experimental and not exercised by CPU CI.
+
+Exports: static.npz, actor_ID.npz (local model and trajectory), frame_NNNN.npz (world Gaussians with actor IDs), report.json. Use a fresh output directory per experiment. CPU tests cover pose/orientation transformation, interpolation gaps, train-only actor geometry and snapshot generation.
+
 ## System architecture
 
 ```mermaid
@@ -347,7 +375,8 @@ Use synthetic fixtures for deterministic unit and regression testing, then evalu
 | 6 | Semantic enrichment, quality gates and dataset export | Synthetic reference implementation; real validation pending |
 | 7 | Distributed jobs, profiling and real-world benchmarks | Local/Ray batch reference and dashboard; local CI passed; cluster validation pending |
 | 8 | Radar, LiDAR, IMU, camera and GNSS fusion | Synthetic joint graph and calibration utilities; CI passed (46491055880) |
-| 9 | Metric Gaussian Splatting without COLMAP | CPU preparation and experimental GPU optimizer; validation pending |
+| 9 | Metric Gaussian Splatting without COLMAP | CPU preparation CI passed (46493739248); GPU validation pending |
+| 10 | Object-centric dynamic Gaussian reconstruction | CPU composition and experimental GPU optimizer; validation pending |
 
 ## Engineering principles
 
